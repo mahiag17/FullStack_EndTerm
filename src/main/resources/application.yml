@@ -1,0 +1,25 @@
+spring:
+  application:
+    name: typerace-arena
+  datasource:
+    url: jdbc:h2:mem:typerace;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+  h2:
+    console:
+      enabled: true
+
+typerace:
+  realtime:
+    countdown-seconds: 5
+    race-timeout-seconds: 180
+    disconnect-grace-seconds: 15
+    max-batch-size: 25
+    max-batches-per-second: 15
+    standings-broadcast-interval-ms: 250
+    allowed-origins: "*"
