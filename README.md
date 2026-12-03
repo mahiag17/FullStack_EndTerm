@@ -1,10 +1,10 @@
-# Person 1: Real-time Engine
+# BACKEND: Real-time Engine
 
-**Owner:** P1 (name: ___)  
+**Owner:** (name: Yuvraj Jindal)  
 **Package:** `com.typerace.realtime` (plus the shared `com.typerace.contract`)  
 **Responsibility:** everything WebSocket/STOMP and the race lifecycle: countdown, passage reveal, input handling, live standings, disconnects, timeouts.
 
-> Status: implemented and unit-tested in code, **not yet compiled or run on a build machine**. Run `mvn test` and the dev tester first (see [How to run and test](#how-to-run-and-test)).
+> Status: implemented and unit-tested in code, **compiled or run on a build machine**. Run `mvn test` and the dev tester first.
 
 ---
 
