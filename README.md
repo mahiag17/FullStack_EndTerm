@@ -1,268 +1,155 @@
-# TypeRace: Multiplayer Typing Arena
+# BACKEND: Real-time Engine
 
-Race up to **eight people** on the same passage with **live standings** and **server-calculated typing scores**.
-Built with Spring Boot, WebSocket/STOMP and Spring Data JPA.
+**Owner:** (name: Yuvraj Jindal)  
+**Package:** `com.typerace.realtime` (plus the shared `com.typerace.contract`)  
+**Responsibility:** everything WebSocket/STOMP and the race lifecycle: countdown, passage reveal, input handling, live standings, disconnects, timeouts.
 
-> Challenge: **PS03 · Real-time · Intermediate to Advanced**
-> Roles: **Racer**, **Guest**, **Admin**
-
----
-
-## Table of contents
-1. [Features](#features)
-2. [Core design principle](#core-design-principle)
-3. [Architecture](#architecture)
-4. [Tech stack](#tech-stack)
-5. [Project structure](#project-structure)
-6. [Getting started](#getting-started)
-7. [Configuration](#configuration)
-8. [Real-time protocol](#real-time-protocol)
-9. [REST API](#rest-api)
-10. [Data model](#data-model)
-11. [Scoring and anti-cheat](#scoring-and-anti-cheat)
-12. [Race lifecycle](#race-lifecycle)
-13. [Roles](#roles)
-14. [Testing](#testing)
-15. [Demo walkthrough](#demo-walkthrough)
-16. [Team and ownership](#team-and-ownership)
-17. [Contributing and workflow](#contributing-and-workflow)
-18. [Known limitations](#known-limitations)
+> Status: implemented and unit-tested in code, **compiled or run on a build machine**. Run `mvn test` and the dev tester first.
 
 ---
 
-## Features
-- **Public matchmaking** and **private invite-code rooms** (max 8 racers per room)
-- **Synchronised countdown**: every client counts down to the same server timestamp
-- **Passage revealed at start**: the text is only sent once the race begins, so nobody can read ahead
-- **Live standings**: progress, live WPM, accuracy and position for every racer
-- **Server-side reconstruction** of typed text from bounded input batches (clients never report their own score)
-- **Server-calculated WPM and accuracy** from server session timing
-- **Disconnect handling** with a grace period for reconnecting, then DNF
-- **Unfinished race handling**: a race timeout marks remaining racers as TIMED_OUT
-- **Anti-cheat**: impossible input patterns are flagged for admin review
-- **Passage modes** (e.g. short / medium / long, code, quotes)
-- **Profile trends** and **time-window leaderboards** (daily, weekly, all-time)
-- **Admin review** of flagged races
+## Work completed
 
-## Core design principle
-**The server is the source of truth.** Clients send only raw input batches (keystroke events). The server rebuilds the typed text, applies its own clock, and computes every score. A client can never submit a WPM, accuracy, or finish time directly.
+### 1. Project skeleton
+- Maven `pom.xml` (Java 17, Spring Boot 3.3.5: web, websocket, validation, test)
+- `TypeRaceApplication` with `@ConfigurationPropertiesScan` (shared file, not edited by others)
 
-## Architecture
+### 2. Shared contract (`com.typerace.contract`)
+DTOs and interfaces agreed by the whole team, so the four modules can be built independently.
 
-```
- Browser (P4 UI)                         Spring Boot server
-┌────────────────┐   STOMP over WS   ┌──────────────────────────────────────────┐
-│ Lobby / Race / │ ───────────────►  │ realtime  (P1)  countdown, standings,    │
-│ Results / Admin│  /app/races/{id}/ │           input guards, disconnects      │
-│                │       input       │      │ uses interfaces (contract)        │
-│                │ ◄───────────────  │      ▼                                   │
-│                │  /topic/races/... │ rooms/auth (P2)   scoring (P3)  passages │
-└───────┬────────┘                   │ RaceSetupPort     ScoringPort   (P4)     │
-        │ REST (/api/**)             │ IdentityPort                  PassagePort│
-        └──────────────────────────► └───────────────┬──────────────────────────┘
-                                                      ▼
-                                           JPA / relational database
-```
-
-Modules talk to each other **only through the interfaces in `com.typerace.contract`**. This lets four people build in parallel without merge conflicts.
-
-| Interface | Implemented by | Purpose |
-|---|---|---|
-| `RaceSetupPort` | Rooms (P2) | Participants and passage for a race |
-| `IdentityPort` | Auth (P2) | Resolve the connecting user (racer, guest, admin) |
-| `PassagePort` | Passages (P4) | Return passage text |
-| `ScoringPort` | Scoring (P3) | Reconstruct text, WPM/accuracy, anti-cheat, persist results |
-| `RaceControl` | Realtime (P1) | `startCountdown(raceId)`, called by rooms when a race should begin |
-
-If a real implementation bean is absent, the realtime module falls back to an in-memory **stub** so each module can run alone.
-
-## Tech stack
-- Java 17, Spring Boot 3.3
-- Spring WebSocket / STOMP (simple broker)
-- `TaskScheduler` for countdowns, standings ticks, grace periods and timeouts
-- Spring Data JPA (+ a relational DB such as H2 for dev, PostgreSQL for production)
-- Bean Validation
-- JUnit 5
-
-## Project structure
-```
-typerace/
-├── pom.xml
-├── README.md
-├── docs/
-│   └── P1_REALTIME_ENGINE.md        # detailed notes for the realtime module
-└── src/
-    ├── main/
-    │   ├── java/com/typerace/
-    │   │   ├── TypeRaceApplication.java
-    │   │   ├── contract/            # SHARED: DTOs + port interfaces (change by team agreement)
-    │   │   ├── realtime/            # P1: WebSocket config, race lifecycle, input handling
-    │   │   │   └── stub/            # dev-only stand-ins for P2/P3/P4 ports
-    │   │   ├── rooms/               # P2: rooms, matchmaking, auth/roles   (planned)
-    │   │   ├── scoring/             # P3: scoring, anti-cheat, leaderboards (planned)
-    │   │   └── passages/            # P4: passage entity, CRUD, seed data  (planned)
-    │   └── resources/
-    │       └── static/              # P4 frontend; static/dev/p1-tester.html is a dev-only test page
-    └── test/java/com/typerace/
-```
-Packages marked *planned* are created by their owners; the realtime module and shared contract are already in the repository.
-
-## Getting started
-
-### Prerequisites
-- JDK 17+
-- Maven 3.9+ (or use the Maven wrapper if added)
-
-### Run
-```bash
-git clone <your-repo-url>
-cd typerace
-mvn spring-boot:run
-```
-The server starts on `http://localhost:8080`; the WebSocket endpoint is `ws://localhost:8080/ws`.
-
-### Run in dev mode (stubs and test endpoint)
-```bash
-mvn spring-boot:run -Dspring-boot.run.profiles=dev
-```
-Dev mode enables `POST /dev/races/{id}/start?racers=alice,bob`, which creates a race with fake participants so you can test the engine before rooms exist. Then open `http://localhost:8080/dev/p1-tester.html` in two tabs, connect as `alice` and `bob`, start the race, and type.
-
-## Configuration
-Set in `application.properties` (all optional; defaults shown):
-
-| Property | Default | Meaning |
-|---|---|---|
-| `typerace.realtime.countdown-seconds` | `5` | Countdown before the race starts |
-| `typerace.realtime.max-race-seconds` | `300` | Hard time limit per race |
-| `typerace.realtime.standings-interval-ms` | `500` | How often standings are broadcast |
-| `typerace.realtime.max-events-per-batch` | `100` | Max keystroke events in one batch |
-| `typerace.realtime.min-batch-interval-ms` | `50` | Minimum gap between a racer's batches |
-| `typerace.realtime.disconnect-grace-seconds` | `15` | Time to reconnect before DNF |
-
-## Real-time protocol
-
-**Connect:** `ws://host/ws` using STOMP. Optional headers: `Authorization: Bearer <token>`, `guest-name: <name>`.
-
-| Direction | Destination | Payload |
-|---|---|---|
-| Client → server | `/app/races/{id}/input` | `InputBatch` |
-| Server → all | `/topic/races/{id}/state` | `RaceStateMessage` |
-| Server → all | `/topic/races/{id}/standings` | `StandingsMessage` |
-| Server → one user | `/user/queue/errors` | `ErrorMessage` |
-| Client subscribes once | `/app/races/{id}/snapshot` | current `RaceStateMessage` (late join / reconnect) |
-
-**InputBatch** (client → server):
-```json
-{
-  "seq": 0,
-  "clientTs": 1767000000000,
-  "events": [
-    { "t": 1767000000010, "type": "INSERT", "ch": "T" },
-    { "t": 1767000000120, "type": "DELETE" }
-  ]
-}
-```
-- `seq` starts at 0 and strictly increases per racer per race
-- `INSERT` appends `ch`; `DELETE` is one backspace
-- Send roughly every 100-200 ms; limits are in [Configuration](#configuration)
-
-**RaceStateMessage:**
-```json
-{ "raceId": 1, "state": "RUNNING", "startAtMs": 1767000005000, "serverNowMs": 1767000005100, "passageText": "..." }
-```
-`passageText` is `null` until the state is `RUNNING`. Use `serverNowMs` to correct clock skew when rendering the countdown.
-
-**StandingsMessage:** list of `{racerId, displayName, position, progressPct, wpm, accuracy, status, finishedAtMs}`.
-
-**Error codes:** `RACE_NOT_FOUND`, `RACE_NOT_RUNNING`, `NOT_A_PARTICIPANT`, `ALREADY_DONE`, `EMPTY_BATCH`, `OVERSIZED_BATCH`, `OUT_OF_ORDER`, `RATE_LIMITED`.
-
-## REST API
-Planned routes (owners in brackets); final request/response shapes are defined by each owner and documented in their module.
-
-| Method | Route | Description |
-|---|---|---|
-| `POST` | `/api/rooms` | Create a public or private room, returns invite code (P2) |
-| `POST` | `/api/rooms/{code}/join` | Join a room by code (P2) |
-| `GET` | `/api/leaderboards` | Leaderboards filtered by time window and passage mode (P3) |
-| `GET` | `/api/profile/{id}/trends` | WPM and accuracy over recent races (P3) |
-| `GET` | `/api/admin/flags` | List flagged races (P3, admin only) |
-| `POST` | `/api/admin/flags/{id}/review` | Approve or reject a flag (P3, admin only) |
-| `GET/POST/PUT/DELETE` | `/api/passages` | Passage CRUD (P4) |
-
-## Data model
-Core entities: **Racer**, **Passage**, **Room**, **Race**, **RaceResult**.
-
-| Entity | Key fields (indicative) |
+| Type | Purpose |
 |---|---|
-| `Racer` | id, username, role, createdAt |
-| `Passage` | id, text, mode, length |
-| `Room` | id, code, visibility (PUBLIC/PRIVATE), capacity (max 8), status |
-| `Race` | id, room, passage, state, startedAt, finishedAt |
-| `RaceResult` | race, racer, status (FINISHED/DNF/TIMED_OUT), wpm, accuracy, position, flagged |
+| `RaceState` | WAITING, COUNTDOWN, RUNNING, FINISHED |
+| `RacerStatus` | ACTIVE, DISCONNECTED, FINISHED, DNF, TIMED_OUT |
+| `InputBatch`, `InputEvent`, `InputEventType` | Keystroke batches sent by clients (`INSERT` with `ch`, `DELETE` = one backspace) |
+| `ProgressSnapshot` | Result of scoring a batch (typed length, correct chars, accuracy, live WPM, finished) |
+| `StandingEntry`, `StandingsMessage` | Live standings broadcast |
+| `RaceStateMessage` | State broadcast; passage text only when RUNNING or FINISHED |
+| `ErrorMessage` | Per-user error delivery |
+| `Participant`, `RaceSetup`, `Identity` | Data exchanged with P2 |
 
-The schema is agreed by the team before implementation; the in-memory race runtime state lives in the realtime module.
+Ports (interfaces other people implement):
 
-## Scoring and anti-cheat
-- **Reconstruction:** typed text is rebuilt on the server by applying each batch's events in order.
-- **WPM** = (correct characters ÷ 5) ÷ elapsed minutes, using **server session timing**.
-- **Accuracy** = correct characters ÷ characters typed.
-- **Flags for review** (examples): superhuman WPM, unnaturally uniform keystroke intervals, large pasted bursts, timestamps that disagree with server time, batches arriving faster than allowed.
-- Flagged results are stored and surfaced to admins; the realtime module also forwards rejected batches (rate-limited, out-of-order, oversized) to scoring as evidence.
+| Interface | Implemented by | What P1 uses it for |
+|---|---|---|
+| `RaceSetupPort` | P2 | Load participants and passage id when a race starts |
+| `IdentityPort` | P2 | Identify the user on STOMP connect (racer, guest, admin) |
+| `PassagePort` | P4 | Get passage text |
+| `ScoringPort` | P3 | Score each batch, receive rejected batches, finalize results |
+| `RaceControl` | **P1** | `startCountdown(raceId)` and `snapshot(raceId)`, called by P2 |
 
-## Race lifecycle
-```
-WAITING ──startCountdown──► COUNTDOWN ──at startAt──► RUNNING ──all done / timeout──► FINISHED
-```
-- **Disconnect:** socket closes → racer `DISCONNECTED` → grace timer → `DNF` if they don't return
-- **Reconnect:** subscribing again restores `ACTIVE`
-- **Timeout:** any racer still running at the time limit becomes `TIMED_OUT`
-- **Finish:** final statuses are passed to scoring to persist `RaceResult` rows, then the final state and standings are broadcast
+### 3. WebSocket / STOMP setup
+- Endpoint `ws://host/ws`; client sends to `/app/**`; server broadcasts on `/topic/**`; per-user messages on `/user/queue/**`
+- `StompAuthInterceptor`: on CONNECT reads `Authorization: Bearer <token>` and `guest-name`, asks `IdentityPort`, attaches a `RacerPrincipal` whose name is the racerId
+- `raceTaskScheduler`: a `ThreadPoolTaskScheduler` for all timers
 
-## Roles
-| Role | Can |
+### 4. Race lifecycle (`RaceLifecycleService`)
+- **Countdown:** `startCountdown(raceId)` loads the setup (P2) and passage (P4), picks a server start time, broadcasts `COUNTDOWN` with `startAtMs` and `serverNowMs` (no passage text yet)
+- **Reveal:** at the start time, the state becomes `RUNNING` and the passage text is broadcast for the first time
+- **Standings:** broadcast every 500 ms while running (position, progress %, WPM, accuracy, status)
+- **Finish:** the race ends when all racers are done, or on the timeout; remaining racers become `TIMED_OUT`; `ScoringPort.finalizeRace` is called; final state and standings are broadcast; the session is cleaned up after 60 s
+- **Snapshot:** `/app/races/{id}/snapshot` returns the current state on subscribe, for late joiners and reconnects
+
+### 5. Input handling (`RaceInputController`)
+`/app/races/{id}/input` accepts an `InputBatch` and enforces:
+
+| Rule | Error code | Also reported to P3? |
+|---|---|---|
+| Race exists | `RACE_NOT_FOUND` | no |
+| Race is RUNNING | `RACE_NOT_RUNNING` | no |
+| Sender is a participant | `NOT_A_PARTICIPANT` | no |
+| Racer not already done | `ALREADY_DONE` | no |
+| Batch not empty | `EMPTY_BATCH` | no |
+| Max 100 events per batch | `OVERSIZED_BATCH` | yes |
+| `seq` strictly increasing | `OUT_OF_ORDER` | yes |
+| Min 50 ms between batches | `RATE_LIMITED` | yes |
+
+Accepted batches are forwarded to `ScoringPort.onBatch` with **server** receive time and **server** race start time. P1 never calculates WPM or accuracy itself.
+
+### 6. Disconnect and reconnect (`PresenceListener`)
+- Subscribing to a race topic counts as being present; closing the socket marks the racer `DISCONNECTED`
+- A 15 s grace timer starts; if the racer does not return, they become `DNF`
+- Re-subscribing (or sending a valid batch) restores `ACTIVE` and cancels the timer
+- If every racer is finished or DNF, the race ends early
+
+### 7. Error delivery
+`@MessageExceptionHandler` sends an `ErrorMessage {code, message}` to only the offending user on `/user/queue/errors`.
+
+### 8. Stubs so P1 runs alone (`realtime/stub`)
+`StubRaceSetup`, `StubPassages`, `StubIdentity`, `StubScoring` are used automatically when the real P2/P3/P4 beans don't exist, and replaced automatically as soon as they do (resolved in `RealtimePorts`). A warning is logged for each stub in use.
+
+### 9. Dev tools
+- `DevRaceController` (profile `dev` only): `POST /dev/races/{id}/start?racers=alice,bob`
+- `static/dev/p1-tester.html`: connect, start a race, type, see state/standings/errors, and a **Send invalid burst** button for the demo checklist
+
+### 10. Configuration (`RealtimeProperties`)
+| Property | Default |
 |---|---|
-| **Guest** | Join races with a temporary identity; results not kept on a profile |
-| **Racer** | Registered user: race, keep history, profile trends, leaderboard entries |
-| **Admin** | Everything above plus review flagged races and manage passages |
+| `typerace.realtime.countdown-seconds` | 5 |
+| `typerace.realtime.max-race-seconds` | 300 |
+| `typerace.realtime.standings-interval-ms` | 500 |
+| `typerace.realtime.max-events-per-batch` | 100 |
+| `typerace.realtime.min-batch-interval-ms` | 50 |
+| `typerace.realtime.disconnect-grace-seconds` | 15 |
 
-## Testing
+### 11. Tests (`RaceSessionTest`)
+- Ranking (finished racers first), `allDone`, timeout handling
+- Rejection of out-of-order, rate-limited and non-participant batches
+- Disconnect then DNF, and no reconnect after DNF
+
+---
+
+## File inventory
+
+```
+src/main/java/com/typerace/
+├── TypeRaceApplication.java
+├── contract/        RaceState, RacerStatus, InputBatch, InputEvent, InputEventType, ProgressSnapshot,
+│                    StandingEntry, StandingsMessage, RaceStateMessage, ErrorMessage, Participant,
+│                    RaceSetup, Identity, RaceSetupPort, PassagePort, IdentityPort, ScoringPort, RaceControl
+└── realtime/
+    ├── WebSocketConfig, StompAuthInterceptor, RacerPrincipal
+    ├── RaceLifecycleService, RaceSession, RaceInputController, PresenceListener
+    ├── RealtimePorts, RealtimeProperties, RealtimeException, DevRaceController
+    └── stub/        StubRaceSetup, StubPassages, StubIdentity, StubScoring
+src/main/resources/static/dev/p1-tester.html
+src/test/java/com/typerace/realtime/RaceSessionTest.java
+```
+
+---
+
+## How other team members plug in
+
+- **P2:** implement `RaceSetupPort` and `IdentityPort` as `@Service` beans. When a room is ready, inject `RaceControl` and call `startCountdown(raceId)`. If you add Spring Security, permit `/ws/**` and keep the principal name equal to the racerId.
+- **P3:** implement `ScoringPort` as a `@Service`. Use the passage text and **server** times passed in; persist results in `finalizeRace`; use `onRejectedBatch` as anti-cheat evidence.
+- **P4:** implement `PassagePort`. Build the UI against the protocol below.
+
+No changes to P1 code are needed; real beans replace the stubs automatically.
+
+## Client protocol (for P4)
+
+- Connect `ws://host/ws` with STOMP headers `Authorization: Bearer <token>` (optional) and `guest-name` (optional)
+- Subscribe: `/topic/races/{id}/state`, `/topic/races/{id}/standings`, `/user/queue/errors`, `/app/races/{id}/snapshot`
+- Send: `/app/races/{id}/input` with `{ "seq": 0, "clientTs": 0, "events": [ {"t": 0, "type": "INSERT", "ch": "a"}, {"t": 0, "type": "DELETE"} ] }`
+- `seq` starts at 0 and increases by 1 per batch; send every ~100-200 ms
+- Passage text appears only in the `RUNNING` state message; use `startAtMs` and `serverNowMs` for the countdown
+
+## How to run and test
+
 ```bash
 mvn test
+mvn spring-boot:run -Dspring-boot.run.profiles=dev
 ```
-Unit tests cover race session logic (rankings, rate limiting, ordering, disconnect/DNF). Scoring logic is designed as a pure class so it can be unit-tested without WebSockets.
+Then open `http://localhost:8080/dev/p1-tester.html` in two tabs:
+1. Tab 1 connect as `alice`, tab 2 connect as `bob`
+2. Press **Dev: start race** once
+3. After the countdown, type the passage in both tabs and watch the standings
+4. Press **Send invalid burst** to see `OVERSIZED_BATCH` in the error log
 
-## Demo walkthrough
-1. Start the app and open the UI in **two browser windows**.
-2. Create a room in one window and join with the invite code in the other.
-3. Both see the same countdown; the passage appears at the start.
-4. Type in both windows and watch live standings update.
-5. From one client, **submit an invalid burst** (the test tool sends an oversized or impossibly fast batch) and show it is rejected and flagged.
-6. Finish the race, show the **result screen** and the **leaderboard**.
+## Not done / limitations
 
-## Team and ownership
-
-| Person | Area | Package |
-|---|---|---|
-| **P1** | Real-time engine: STOMP, countdown, input handling, standings, disconnects, timeouts | `realtime` |
-| **P2** | Rooms, matchmaking, auth and roles, entities, validation | `rooms` |
-| **P3** | Scoring, anti-cheat, leaderboards, profile trends, flag review | `scoring` |
-| **P4** | Frontend, passages, admin page, demo tooling | `passages`, `static/` |
-
-Fill in names: `P1 = ___`, `P2 = ___`, `P3 = ___`, `P4 = ___`.
-
-**Status:** the shared contract and the P1 realtime module are implemented; P2, P3 and P4 modules are in progress.
-
-## Contributing and workflow
-- Work on **feature branches** (`feature/<area>-<short-name>`) and open pull requests into `main`
-- At least one reviewer per PR; the **contract package needs approval from all four**
-- Stay inside your own package; talk through the contract interfaces
-- Keep `pom.xml` edits append-only (one dependency per line) to avoid merge conflicts
-- Do not edit `TypeRaceApplication.java`
-
-## Known limitations
-- Race runtime state is held in memory, so a single server instance is assumed
-- The simple STOMP broker is used; scaling out would need a broker relay (e.g. RabbitMQ)
-- Two tabs for the same racer share one presence state
-
-## License
-Add your preferred license (for example MIT) here.
+- Not compiled or run end to end yet (first build may show small fixes)
+- Race state is in memory, so one server instance only
+- Two browser tabs for the same racer share one presence state
+- Public matchmaking, rooms, real auth, scoring, anti-cheat, leaderboards and the real UI belong to P2, P3 and P4
+- Integration tests with two simulated STOMP clients are still to be written

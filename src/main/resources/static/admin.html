@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Review — TypeRace</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header id="nav"></header>
+
+<main class="container">
+  <div class="page-head row">
+    <div>
+      <h1>Fair-play review</h1>
+      <p>Results flagged by the server for impossible input patterns. Confirm to keep them off the leaderboard, or clear them.</p>
+    </div>
+    <div class="spacer"></div>
+    <button class="btn" id="refreshBtn">Refresh</button>
+  </div>
+
+  <div class="card">
+    <table class="table">
+      <thead><tr><th>Racer</th><th>Reason</th><th class="num">WPM</th><th class="num">Accuracy</th><th>When</th><th class="num">Race</th><th></th></tr></thead>
+      <tbody id="flagBody"><tr><td colspan="7" class="empty">Loading…</td></tr></tbody>
+    </table>
+  </div>
+</main>
+
+<script src="js/api.js"></script>
+<script>
+  const me = TR.requireAuth();
+  if (me && me.role !== 'ADMIN') location.href = 'lobby.html';
+  TR.renderNav('admin');
+
+  async function load() {
+    try {
+      const flags = await TR.api('/api/admin/flags');
+      document.getElementById('flagBody').innerHTML = flags.length ? flags.map(f => `
+        <tr id="f${f.resultId}">
+          <td><a href="profile.html?id=${f.racerId}"><b>${TR.esc(f.username)}</b></a></td>
+          <td><span class="badge bad">⚑ ${TR.esc(TR.REASON_LABEL[f.flagReason] || f.flagReason)}</span></td>
+          <td class="num">${f.wpm.toFixed(1)}</td>
+          <td class="num">${f.accuracy.toFixed(1)}%</td>
+          <td class="muted">${new Date(f.createdAt).toLocaleString()}</td>
+          <td class="num">#${f.raceId}</td>
+          <td style="text-align:right;white-space:nowrap">
+            <button class="btn sm danger" onclick="review(${f.resultId}, 'CONFIRM')">Confirm cheat</button>
+            <button class="btn sm" onclick="review(${f.resultId}, 'CLEAR')">Clear</button>
+          </td>
+        </tr>`).join('') : '<tr><td colspan="7" class="empty">Nothing to review. 🎉</td></tr>';
+    } catch (err) { TR.toast(err.message, 'error'); }
+  }
+
+  async function review(id, action) {
+    try {
+      await TR.api(`/api/admin/flags/${id}/review`, 'POST', { action });
+      TR.toast(action === 'CONFIRM' ? 'Marked as cheating' : 'Flag cleared — result now counts', 'ok');
+      load();
+    } catch (err) { TR.toast(err.message, 'error'); }
+  }
+
+  document.getElementById('refreshBtn').onclick = load;
+  load();
+</script>
+</body>
+</html>
