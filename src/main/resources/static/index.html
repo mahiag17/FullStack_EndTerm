@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TypeRace — Multiplayer Typing Arena</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="nav">
+  <div class="container nav-inner">
+    <a class="logo" href="index.html"><span class="logo-mark">T_</span>TypeRace<span class="dot">.</span></a>
+  </div>
+</header>
+
+<main class="container">
+  <div class="auth-wrap">
+    <section class="hero">
+      <span class="badge accent"><span class="live-dot"></span> Live multiplayer</span>
+      <h1 class="mt-16">Race up to <em>eight</em> typists on the same passage.</h1>
+      <p>Real-time standings, server-timed WPM and accuracy, and fair-play checks on every race.</p>
+      <div class="hero-type"><span class="done" id="heroDone"></span><span class="caret"></span><span class="todo" id="heroTodo"></span></div>
+      <div class="features">
+        <span>Public matchmaking</span><span>Private invite rooms</span><span>Daily &amp; weekly leaderboards</span>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="tabs" style="width:100%">
+        <button class="tab active" data-tab="login" style="flex:1">Log in</button>
+        <button class="tab" data-tab="register" style="flex:1">Sign up</button>
+      </div>
+      <form id="authForm" class="mt-24">
+        <div class="field">
+          <label for="username" id="userLabel">Username or email</label>
+          <input class="input" id="username" autocomplete="username" required maxlength="120" placeholder="speedy_fingers or you@mail.com">
+        </div>
+        <div class="field hidden" id="emailField">
+          <label for="email">Email</label>
+          <input class="input" id="email" type="email" autocomplete="email" maxlength="120" placeholder="you@mail.com">
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input class="input" id="password" type="password" autocomplete="current-password" required minlength="4" placeholder="••••••••">
+        </div>
+        <button class="btn primary block lg" id="submitBtn" type="submit">Log in</button>
+      </form>
+      <div class="divider">or</div>
+      <button class="btn block" id="guestBtn">Play as guest</button>
+      <p class="muted mt-16" style="font-size:13px;text-align:center">Guests can race, but only registered racers appear on leaderboards.</p>
+    </section>
+  </div>
+</main>
+
+<script src="js/api.js"></script>
+<script>
+  let mode = 'login';
+  const submitBtn = document.getElementById('submitBtn');
+
+  document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
+    document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
+    t.classList.add('active');
+    mode = t.dataset.tab;
+    const reg = mode === 'register';
+    submitBtn.textContent = reg ? 'Create account' : 'Log in';
+    document.getElementById('emailField').classList.toggle('hidden', !reg);
+    document.getElementById('email').required = reg;
+    document.getElementById('userLabel').textContent = reg ? 'Username' : 'Username or email';
+    const u = document.getElementById('username');
+    u.placeholder = reg ? 'speedy_fingers' : 'speedy_fingers or you@mail.com';
+    u.maxLength = reg ? 20 : 120;
+  });
+
+  document.getElementById('authForm').onsubmit = async e => {
+    e.preventDefault();
+    submitBtn.disabled = true;
+    try {
+      const user = document.getElementById('username').value.trim();
+      const password = document.getElementById('password').value;
+      const body = mode === 'register'
+        ? { username: user, email: document.getElementById('email').value.trim(), password }
+        : { identifier: user, password };
+      const res = await TR.api('/api/auth/' + mode, 'POST', body);
+      TR.saveAuth(res);
+      location.href = 'lobby.html';
+    } catch (err) {
+      TR.toast(err.message, 'error');
+    } finally {
+      submitBtn.disabled = false;
+    }
+  };
+
+  document.getElementById('guestBtn').onclick = async () => {
+    try {
+      TR.saveAuth(await TR.api('/api/auth/guest', 'POST'));
+      location.href = 'lobby.html';
+    } catch (err) { TR.toast(err.message, 'error'); }
+  };
+
+  // already logged in? validate token
+  if (TR.token()) {
+    TR.api('/api/me').then(() => location.href = 'lobby.html').catch(() => {});
+  }
+
+  // hero typing animation
+  const phrase = 'the quick brown fox jumps over the lazy dog';
+  let i = 0;
+  const done = document.getElementById('heroDone'), todo = document.getElementById('heroTodo');
+  setInterval(() => {
+    i = (i + 1) % (phrase.length + 12);
+    const n = Math.min(i, phrase.length);
+    done.textContent = phrase.slice(0, n);
+    todo.textContent = phrase.slice(n);
+  }, 110);
+</script>
+</body>
+</html>

@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Leaderboard — TypeRace</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header id="nav"></header>
+
+<main class="container">
+  <div class="page-head row wrap">
+    <div>
+      <h1>Leaderboard</h1>
+      <p>Best clean WPM per racer. Flagged and guest results are excluded.</p>
+    </div>
+    <div class="spacer"></div>
+    <div class="row wrap">
+      <div class="tabs" id="windowTabs">
+        <button class="tab" data-w="DAY">Today</button>
+        <button class="tab" data-w="WEEK">This week</button>
+        <button class="tab active" data-w="ALL">All time</button>
+      </div>
+      <select class="input" id="modeFilter" style="width:auto"></select>
+    </div>
+  </div>
+
+  <div class="podium" id="podium"></div>
+
+  <div class="card">
+    <table class="table">
+      <thead><tr><th>#</th><th>Racer</th><th class="num">Best WPM</th><th class="num">Avg accuracy</th><th class="num">Races</th></tr></thead>
+      <tbody id="lbBody"><tr><td colspan="5" class="empty">Loading…</td></tr></tbody>
+    </table>
+  </div>
+</main>
+
+<script src="js/api.js"></script>
+<script>
+  const me = TR.requireAuth();
+  TR.renderNav('leaderboard');
+  let win = 'ALL';
+  const modeFilter = document.getElementById('modeFilter');
+  modeFilter.innerHTML = '<option value="">All modes</option>' + TR.MODES.map(m => `<option value="${m}">${TR.MODE_LABEL[m]}</option>`).join('');
+  modeFilter.onchange = load;
+
+  document.querySelectorAll('#windowTabs .tab').forEach(t => t.onclick = () => {
+    document.querySelectorAll('#windowTabs .tab').forEach(x => x.classList.remove('active'));
+    t.classList.add('active');
+    win = t.dataset.w;
+    load();
+  });
+
+  const profileLink = r => `profile.html?id=${r.racerId}`;
+
+  async function load() {
+    const q = `/api/leaderboards?window=${win}` + (modeFilter.value ? `&mode=${modeFilter.value}` : '');
+    try {
+      const rows = await TR.api(q);
+      const medals = ['🥇', '🥈', '🥉'];
+      const top = rows.slice(0, 3);
+      const order = top.length === 3 ? [top[1], top[0], top[2]] : top;
+      document.getElementById('podium').innerHTML = order.map(r => `
+        <a class="card p ${r.rank === 1 ? 'first' : ''}" href="${profileLink(r)}">
+          <div class="medal">${medals[r.rank - 1]}</div>
+          <div class="name">${TR.esc(r.username)}</div>
+          <div class="wpm">${r.bestWpm.toFixed(1)}</div>
+          <div class="muted" style="font-size:13px">wpm · ${r.accuracy.toFixed(1)}% acc</div>
+        </a>`).join('');
+      document.getElementById('lbBody').innerHTML = rows.length ? rows.map(r => `
+        <tr class="${r.racerId === me.id ? 'me' : ''}">
+          <td class="rank">${r.rank}</td>
+          <td><a href="${profileLink(r)}"><b>${TR.esc(r.username)}</b></a></td>
+          <td class="num">${r.bestWpm.toFixed(1)}</td>
+          <td class="num">${r.accuracy.toFixed(1)}%</td>
+          <td class="num">${r.races}</td>
+        </tr>`).join('') : '<tr><td colspan="5" class="empty">No races in this window yet. Go set a record!</td></tr>';
+    } catch (err) { TR.toast(err.message, 'error'); }
+  }
+  load();
+</script>
+</body>
+</html>

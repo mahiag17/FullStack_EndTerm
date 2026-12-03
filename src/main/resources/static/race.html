@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Race — TypeRace</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header id="nav"></header>
+
+<main class="container">
+  <div class="race-top">
+    <span class="room-code" id="roomCode">------</span>
+    <button class="btn sm ghost" id="copyBtn" title="Copy invite link">Copy invite</button>
+    <span class="badge" id="roomType">—</span>
+    <span class="badge" id="roomMode">—</span>
+    <div class="spacer"></div>
+    <span class="badge status-pill" id="statusPill">Connecting…</span>
+    <button class="btn sm primary hidden" id="startBtn">Start race</button>
+    <button class="btn sm ghost danger" id="leaveBtn">Leave</button>
+  </div>
+
+  <div class="race-layout">
+    <section>
+      <div class="card">
+        <div class="track" id="track"></div>
+      </div>
+
+      <div class="passage-box" id="passageBox">
+        <div class="passage" id="passage"></div>
+        <div class="passage-hint" id="passageHint">Waiting for the race to start…<br>The passage is revealed when the countdown ends.</div>
+        <input class="hidden-input" id="hiddenInput" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+      </div>
+
+      <div class="live-stats">
+        <div class="s"><div class="k">WPM</div><div class="v" id="liveWpm">0</div></div>
+        <div class="s"><div class="k">Accuracy</div><div class="v" id="liveAcc">100%</div></div>
+        <div class="s"><div class="k">Time</div><div class="v" id="liveTime">0.0s</div></div>
+        <div class="s"><div class="k">Progress</div><div class="v" id="liveProg">0%</div></div>
+      </div>
+
+      <div class="debug-bar hidden" id="debugBar">
+        Debug mode · use this to show that cheating gets flagged
+        <div class="spacer"></div>
+        <button class="btn sm" id="cheatBtn">Send cheat burst</button>
+      </div>
+
+      <div class="card mt-24 hidden" id="resultsCard">
+        <div class="result-hero">
+          <div class="big" id="myResultWpm">0</div>
+          <div class="lbl" id="myResultLbl">words per minute</div>
+        </div>
+        <table class="table">
+          <thead><tr><th>#</th><th>Racer</th><th class="num">WPM</th><th class="num">Accuracy</th><th class="num">Time</th><th>Status</th></tr></thead>
+          <tbody id="resultsBody"></tbody>
+        </table>
+        <div class="row mt-24">
+          <a class="btn ghost" href="lobby.html">Back to lobby</a>
+          <div class="spacer"></div>
+          <a class="btn ghost" href="leaderboard.html">Leaderboard</a>
+          <button class="btn primary" id="againBtn">Race again</button>
+        </div>
+      </div>
+    </section>
+
+    <aside class="card">
+      <div class="row"><h3>Players</h3><div class="spacer"></div><span class="muted" id="playerCount">0/8</span></div>
+      <ul class="player-list mt-8" id="playerList"></ul>
+      <p class="muted mt-16" style="font-size:13px" id="lobbyHint"></p>
+    </aside>
+  </div>
+</main>
+
+<div class="countdown-overlay hidden" id="countdown">
+  <div><div class="countdown-num" id="countdownNum">5</div><div class="lbl">get ready</div></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/sockjs-client@1.6.1/dist/sockjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@stomp/stompjs@7.0.0/bundles/stomp.umd.min.js"></script>
+<script src="js/api.js"></script>
+<script src="js/race.js"></script>
+</body>
+</html>
