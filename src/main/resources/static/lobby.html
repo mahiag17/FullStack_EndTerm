@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Play — TypeRace</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header id="nav"></header>
+
+<main class="container">
+  <div class="page-head row wrap">
+    <div>
+      <h1 id="greet">Ready to race?</h1>
+      <p>Pick a mode, then jump into a public match or invite your friends.</p>
+    </div>
+    <div class="spacer"></div>
+    <div>
+      <label for="modeSelect">Passage mode</label>
+      <select class="input" id="modeSelect" style="min-width:200px"></select>
+    </div>
+  </div>
+
+  <div class="grid grid-3">
+    <div class="card accent">
+      <div class="card-icon">⚡</div>
+      <h2>Quick match</h2>
+      <p class="sub">Join an open public race. It starts 10 s after a second racer joins, or right away when 8 are in.</p>
+      <button class="btn primary block lg mt-24" id="quickBtn">Find a race</button>
+    </div>
+    <div class="card">
+      <div class="card-icon">🔒</div>
+      <h2>Private room</h2>
+      <p class="sub">Create a room, share the 6-letter code, and start when everyone is in.</p>
+      <button class="btn block lg mt-24" id="createBtn">Create room</button>
+    </div>
+    <div class="card">
+      <div class="card-icon">🎟️</div>
+      <h2>Join with code</h2>
+      <p class="sub">Got an invite? Enter the room code.</p>
+      <form id="joinForm" class="row mt-24">
+        <input class="input code" id="codeInput" maxlength="6" placeholder="ABC123" required>
+        <button class="btn" type="submit">Join</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="grid grid-2 mt-24">
+    <div class="card">
+      <div class="row">
+        <h2>Open public races</h2>
+        <span class="badge"><span class="live-dot"></span> live</span>
+      </div>
+      <div id="openRooms" class="mt-16"><div class="empty">Loading…</div></div>
+    </div>
+    <div class="card">
+      <h2>Your stats</h2>
+      <div id="myStats" class="grid grid-2 mt-16"></div>
+      <a class="btn ghost sm mt-16" href="profile.html" id="profileLink">View full profile →</a>
+    </div>
+  </div>
+</main>
+
+<script src="js/api.js"></script>
+<script>
+  const me = TR.requireAuth();
+  TR.renderNav('lobby');
+  document.getElementById('greet').textContent = `Ready to race, ${me.username}?`;
+
+  const modeSelect = document.getElementById('modeSelect');
+  modeSelect.innerHTML = TR.MODES.map(m => `<option value="${m}">${TR.MODE_LABEL[m]}</option>`).join('');
+  modeSelect.value = localStorage.getItem('tr_mode') || 'SHORT';
+  modeSelect.onchange = () => localStorage.setItem('tr_mode', modeSelect.value);
+
+  const go = code => location.href = 'race.html?code=' + encodeURIComponent(code);
+
+  document.getElementById('quickBtn').onclick = async e => {
+    e.target.disabled = true;
+    try { go((await TR.api('/api/matchmaking/join?mode=' + modeSelect.value, 'POST')).code); }
+    catch (err) { TR.toast(err.message, 'error'); e.target.disabled = false; }
+  };
+
+  document.getElementById('createBtn').onclick = async e => {
+    e.target.disabled = true;
+    try { go((await TR.api('/api/rooms', 'POST', { type: 'PRIVATE', mode: modeSelect.value })).code); }
+    catch (err) { TR.toast(err.message, 'error'); e.target.disabled = false; }
+  };
+
+  document.getElementById('joinForm').onsubmit = async e => {
+    e.preventDefault();
+    const code = document.getElementById('codeInput').value.trim().toUpperCase();
+    try { await TR.api(`/api/rooms/${code}`); go(code); }
+    catch (err) { TR.toast(err.message, 'error'); }
+  };
+
+  async function loadOpen() {
+    const box = document.getElementById('openRooms');
+    try {
+      const rooms = await TR.api('/api/rooms/open');
+      if (!rooms.length) {
+        box.innerHTML = '<div class="empty">No open races right now.<br>Hit <b>Find a race</b> to start one.</div>';
+        return;
+      }
+      box.innerHTML = rooms.map(r => `
+        <div class="open-room">
+          <span class="code">${TR.esc(r.code)}</span>
+          <span class="badge">${TR.MODE_LABEL[r.mode] || r.mode}</span>
+          <div class="seats">${Array.from({ length: 8 }, (_, i) => `<span class="seat ${i < r.players.length ? 'on' : ''}"></span>`).join('')}</div>
+          <span class="muted" style="font-size:13px">${r.players.length}/8</span>
+          <div class="spacer"></div>
+          <button class="btn sm primary" onclick="go('${TR.esc(r.code)}')">Join</button>
+        </div>`).join('');
+    } catch (err) { box.innerHTML = `<div class="empty">${TR.esc(err.message)}</div>`; }
+  }
+
+  async function loadStats() {
+    const box = document.getElementById('myStats');
+    if (me.role === 'GUEST') {
+      box.innerHTML = '<p class="muted" style="grid-column:1/-1">Guest results aren\'t saved to a profile. Sign up to track your progress and climb the leaderboard.</p>';
+      document.getElementById('profileLink').classList.add('hidden');
+      return;
+    }
+    try {
+      const p = await TR.api(`/api/profile/${me.id}/trends`);
+      const s = (label, value, unit = '') => `<div class="stat card" style="box-shadow:none"><div class="label">${label}</div><div class="value">${value}<small>${unit}</small></div></div>`;
+      box.innerHTML = s('Best', p.bestWpm, 'wpm') + s('Average', p.avgWpm, 'wpm') + s('Accuracy', p.avgAccuracy, '%') + s('Races', p.totalRaces);
+    } catch (err) { box.innerHTML = `<p class="muted">${TR.esc(err.message)}</p>`; }
+  }
+
+  loadOpen(); loadStats();
+  setInterval(loadOpen, 4000);
+</script>
+</body>
+</html>

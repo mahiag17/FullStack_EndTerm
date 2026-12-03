@@ -1,0 +1,40 @@
+P4 - FRONTEND + LEADERBOARD + PROFILE + ADMIN
+=========================================
+P1 ka code main pe push hone ke BAAD hi start karna.
+
+1. git clone <REPO_URL>
+   cd <repo-folder>
+2. git checkout -b feat/p4-ui
+3. Is zip ko REPO KE ROOT mein extract karo (jahan pom.xml hai).
+   Saari files apni sahi jagah chali jayengi. Koi existing file replace nahi hogi,
+   sirf tumhari nayi files add hongi.
+4. git status  -> sirf ye files dikhni chahiye:
+     src/main/java/com/typerace/admin/AdminController.java
+     src/main/java/com/typerace/admin/AdminService.java
+     src/main/java/com/typerace/leaderboard/LeaderboardController.java
+     src/main/java/com/typerace/leaderboard/LeaderboardService.java
+     src/main/java/com/typerace/profile/ProfileController.java
+     src/main/java/com/typerace/profile/ProfileService.java
+     src/main/resources/static/admin.html
+     src/main/resources/static/css/style.css
+     src/main/resources/static/index.html
+     src/main/resources/static/js/api.js
+     src/main/resources/static/js/race.js
+     src/main/resources/static/leaderboard.html
+     src/main/resources/static/lobby.html
+     src/main/resources/static/profile.html
+     src/main/resources/static/race.html
+5. git add .
+   git commit -m "Frontend, leaderboard, profile, admin"
+   git push -u origin feat/p4-ui
+6. GitHub pe Pull Request: feat/p4-ui -> main. Merge karo.
+
+Merge se pehle hamesha:
+   git fetch origin
+   git rebase origin/main
+   git push --force-with-lease
+
+Rule: pom.xml, application.properties, common/** ko KABHI mat chhoona.
+
+UI test: mvn spring-boot:run -> http://localhost:8080
+Cheat demo: race.html?code=XXXXXX&debug=1
